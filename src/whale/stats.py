@@ -79,6 +79,7 @@ class WhaleStats:
                 "POLYGON": NetworkStats(network="POLYGON", emoji="🟣"),
                 "AVAX": NetworkStats(network="AVAX", emoji="🔴"),
                 "TON": NetworkStats(network="TON", emoji="💎"),
+                "XNO": NetworkStats(network="XNO", emoji="Ӿ"),
             }
 
     @property

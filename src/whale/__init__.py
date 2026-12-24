@@ -14,6 +14,7 @@ from whale.tracker import WhaleTracker, WhaleTransaction, TransactionType
 from whale.ethereum import EthereumTracker, EthereumTransaction
 from whale.bsc import BSCTracker, BSCTransaction
 from whale.bitcoin import BitcoinTracker, BitcoinTransaction
+from whale.nano import NanoTracker, NanoTransaction
 from whale.solana import SolanaTracker, SolanaTransaction
 from whale.ton import TONTracker, TONTransaction
 from whale.stats import WhaleStats, NetworkStats, format_db_stats_message
@@ -46,6 +47,8 @@ __all__ = [
     "BSCTransaction",
     "BitcoinTracker",
     "BitcoinTransaction",
+    "NanoTracker",
+    "NanoTransaction",
     "SolanaTracker",
     "SolanaTransaction",
     "TONTracker",

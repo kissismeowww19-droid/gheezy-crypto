@@ -143,6 +143,8 @@ def get_blockchain_emoji(blockchain: str) -> str:
         "eth": "⟠",
         "bitcoin": "₿",
         "btc": "₿",
+        "nano": "Ӿ",
+        "xno": "Ӿ",
     }
     return emojis.get(blockchain_lower, "💰")
 
@@ -301,6 +303,7 @@ def format_whale_summary(alerts: list[WhaleAlert], period: str = "24ч") -> str:
     # Статистика по блокчейнам (только BTC и ETH)
     btc_count = len([a for a in alerts if a.blockchain.lower() in ("bitcoin", "btc")])
     eth_count = len([a for a in alerts if a.blockchain.lower() in ("ethereum", "eth")])
+    xno_count = len([a for a in alerts if a.blockchain.lower() in ("nano", "xno")])
 
     message = (
         f"🐋 *Whale Tracker - Сводка за {period}*\n"
@@ -314,7 +317,8 @@ def format_whale_summary(alerts: list[WhaleAlert], period: str = "24ч") -> str:
         f"• Переводы: *{len(transfers)}*\n\n"
         f"🔗 *По блокчейнам:*\n"
         f"• ₿ Bitcoin: *{btc_count}*\n"
-        f"• ⟠ Ethereum: *{eth_count}*\n\n"
+        f"• ⟠ Ethereum: *{eth_count}*\n"
+        f"• Ӿ Nano (XNO): *{xno_count}*\n\n"
         f"━━━━━━━━━━━━━━━━━━━━━\n"
     )
 

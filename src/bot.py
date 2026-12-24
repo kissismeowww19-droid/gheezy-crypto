@@ -703,10 +703,11 @@ async def cmd_help(message: Message):
     text = text + "/market — обзор рынка\n"
     text = text + "/prices — все монеты (с пагинацией)\n"
     text = text + "/help — справка\n\n"
-    text = text + "*Команды Whale Tracker (2 сети):*\n\n"
+    text = text + "*Команды Whale Tracker (3 сети):*\n\n"
     text = text + "/whale — все крупные транзакции\n"
     text = text + "/whale btc — только Bitcoin\n"
     text = text + "/whale eth — только Ethereum\n"
+    text = text + "/whale nano — только Nano (XNO)\n"
     text = text + "/whale on — включить оповещения\n"
     text = text + "/whale off — выключить оповещения\n"
     text = text + "/whale stats — статистика за день\n"
@@ -1026,11 +1027,12 @@ async def cmd_rune(message: Message):
 
 
 def get_whale_keyboard() -> InlineKeyboardMarkup:
-    """Клавиатура для whale tracker с 2 сетями: BTC, ETH."""
+    """Клавиатура для whale tracker с 3 сетями: BTC, ETH, XNO."""
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [InlineKeyboardButton(text="₿ BTC", callback_data="whale_btc")],
             [InlineKeyboardButton(text="⟠ ETH", callback_data="whale_eth")],
+            [InlineKeyboardButton(text="Ӿ XNO", callback_data="whale_nano")],
             [InlineKeyboardButton(text="🔙 Назад", callback_data="main_menu")],
         ]
     )
@@ -1057,7 +1059,7 @@ async def cmd_whale(message: Message):
             "🐋 *Whale Tracker*\n\n"
             "✅ *Оповещения включены!*\n\n"
             "Вы будете получать уведомления о крупных\n"
-            "транзакциях на BTC и ETH.\n\n"
+            "транзакциях на BTC, ETH и XNO.\n\n"
             "Минимальная сумма: $50,000+"
         )
         new_msg = await message.answer(
@@ -1145,6 +1147,29 @@ async def cmd_whale(message: Message):
             logger.error(f"Whale BTC error: {e}")
             await loading_msg.edit_text(
                 "🐋 *Whale Tracker - Bitcoin*\n\n❌ Ошибка загрузки данных",
+                reply_markup=get_whale_keyboard(),
+                parse_mode=ParseMode.MARKDOWN,
+            )
+        return
+
+    if subcommand in ("xno", "nano"):
+        # Только Nano (XNO)
+        loading_msg = await message.answer(
+            "⏳ *Загружаю XNO транзакции...*", parse_mode=ParseMode.MARKDOWN
+        )
+        user_messages[chat_id] = loading_msg.message_id
+
+        try:
+            whale_text = await whale_tracker.format_whale_message(blockchain="xno")
+            await loading_msg.edit_text(
+                whale_text,
+                reply_markup=get_whale_keyboard(),
+                parse_mode=ParseMode.MARKDOWN,
+            )
+        except Exception as e:
+            logger.error(f"Whale XNO error: {e}")
+            await loading_msg.edit_text(
+                "🐋 *Whale Tracker - Nano (XNO)*\n\n❌ Ошибка загрузки данных",
                 reply_markup=get_whale_keyboard(),
                 parse_mode=ParseMode.MARKDOWN,
             )
@@ -1381,6 +1406,30 @@ async def callback_whale_btc(callback: CallbackQuery):
                 reply_markup=get_whale_keyboard(),
                 parse_mode=ParseMode.MARKDOWN,
             )
+
+
+@router.callback_query(lambda c: c.data == "whale_nano")
+async def callback_whale_nano(callback: CallbackQuery):
+    """Транзакции Nano (XNO)."""
+    await callback.answer("⏳ Загружаю XNO...")
+    await callback.message.edit_text(
+        "⏳ *Загружаю XNO транзакции...*", parse_mode=ParseMode.MARKDOWN
+    )
+
+    try:
+        whale_text = await whale_tracker.format_whale_message(blockchain="xno")
+        await callback.message.edit_text(
+            whale_text,
+            reply_markup=get_whale_keyboard(),
+            parse_mode=ParseMode.MARKDOWN,
+        )
+    except Exception as e:
+        logger.error(f"Whale XNO callback error: {e}")
+        await callback.message.edit_text(
+            "🐋 *Whale Tracker - Nano (XNO)*\n\n❌ Ошибка загрузки данных",
+            reply_markup=get_whale_keyboard(),
+            parse_mode=ParseMode.MARKDOWN,
+        )
 
 
 @router.callback_query(lambda c: c.data == "whale_stats")

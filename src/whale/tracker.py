@@ -1,9 +1,10 @@
 """
 Gheezy Crypto - Трекер китов
 
-Отслеживание крупных транзакций китов на 2 блокчейнах:
+Отслеживание крупных транзакций китов на 3 блокчейнах:
 - Bitcoin (mempool.space - no key needed) - ✅ РАБОТАЕТ
 - Ethereum (Etherscan V2) - 🔧 ИСПРАВЛЕН
+- Nano (XNO, JSON-RPC узла) - ✅ РАБОТАЕТ
 
 Удалённые сети (по требованию PR #2):
 - Solana - удалён (по требованию)
@@ -42,6 +43,7 @@ from config import settings
 from database.whale_db import init_whale_db, save_transaction
 from whale.ethereum import EthereumTracker
 from whale.bitcoin import BitcoinTracker
+from whale.nano import NanoTracker
 # Transaction cache
 from whale.cache import get_transaction_cache
 from whale.known_wallets import (
@@ -72,12 +74,13 @@ from database.whale_db import (
 logger = structlog.get_logger()
 
 # Network priority order (fastest first) - Only BTC, ETH
-NETWORK_PRIORITY = ["btc", "eth"]
+NETWORK_PRIORITY = ["btc", "eth", "xno"]
 
 # Timeouts per network (optimized for parallel approach)
 NETWORK_TIMEOUTS = {
     "btc": 5,
     "eth": 10,
+    "xno": 8,
 }
 
 # Minimum number of whale transactions to return
@@ -242,6 +245,7 @@ class WhaleTracker:
         # Инициализация трекеров для 2 блокчейнов (BTC, ETH)
         self._btc_tracker = BitcoinTracker()  # mempool.space - no key needed
         self._eth_tracker = EthereumTracker()  # Etherscan V2 API with 3 keys rotation
+        self._nano_tracker = NanoTracker()  # Nano JSON-RPC (XNO)
 
         # Кэш последних транзакций
         self._last_transactions: list[WhaleTransaction] = []
@@ -256,7 +260,7 @@ class WhaleTracker:
             check_interval=self.check_interval,
             use_demo_data=self.use_demo_data,
             etherscan_key="настроен" if settings.etherscan_api_key else "не настроен",
-            networks=["BTC", "ETH"],
+            networks=["BTC", "ETH", "XNO"],
             database="SQLite",
             tx_cache="enabled",
         )
@@ -274,6 +278,7 @@ class WhaleTracker:
         # Закрываем трекеры (BTC, ETH)
         await self._btc_tracker.close()
         await self._eth_tracker.close()
+        await self._nano_tracker.close()
 
     async def start(self) -> None:
         """Запуск периодического мониторинга."""
@@ -319,6 +324,7 @@ class WhaleTracker:
             "Ethereum": "ETH",
             "BSC": "BSC",
             "Bitcoin": "BTC",
+            "Nano": "XNO",
             "Solana": "SOL",
             "TON": "TON",
             "Arbitrum": "ARB",
@@ -479,6 +485,44 @@ class WhaleTracker:
             )
             return []
 
+    async def get_nano_transactions(
+        self,
+        limit: int = 20,
+    ) -> list[WhaleTransaction]:
+        """Получение крупных XNO транзакций в сети Nano."""
+        try:
+            xno_txs = await self._nano_tracker.get_large_transactions(limit=limit)
+
+            transactions = []
+            for tx in xno_txs:
+                transactions.append(
+                    WhaleTransaction(
+                        tx_hash=tx.tx_hash,
+                        blockchain="Nano",
+                        token_symbol="XNO",
+                        amount=float(tx.amount_xno),
+                        amount_usd=tx.value_usd,
+                        from_address=tx.from_address,
+                        to_address=tx.to_address,
+                        from_label=tx.from_label,
+                        to_label=tx.to_label,
+                        timestamp=tx.timestamp,
+                    )
+                )
+
+            logger.debug(
+                "Получены XNO транзакции",
+                count=len(transactions),
+            )
+            return transactions
+
+        except Exception as e:
+            logger.error(
+                "Ошибка Nano трекера",
+                error=str(e),
+            )
+            return []
+
     async def get_filtered_whale_transactions(self, network: str) -> list[WhaleTransaction]:
         """
         Получить крупные транзакции китов, отсортированных по сумме.
@@ -500,6 +544,8 @@ class WhaleTracker:
             txs = await self.get_ethereum_transactions(limit=WHALE_FETCH_LIMIT)
         elif network == "btc":
             txs = await self.get_bitcoin_transactions(limit=WHALE_FETCH_LIMIT)
+        elif network in ("xno", "nano"):
+            txs = await self.get_nano_transactions(limit=WHALE_FETCH_LIMIT)
         else:
             return []
         
@@ -548,6 +594,7 @@ class WhaleTracker:
         results = await asyncio.gather(
             fetch_with_timeout("BTC", self.get_bitcoin_transactions(limit), NETWORK_TIMEOUTS["btc"]),
             fetch_with_timeout("ETH", self.get_ethereum_transactions(limit), NETWORK_TIMEOUTS["eth"]),
+            fetch_with_timeout("XNO", self.get_nano_transactions(limit), NETWORK_TIMEOUTS["xno"]),
             return_exceptions=True
         )
         
@@ -613,8 +660,10 @@ class WhaleTracker:
             return await self.get_bitcoin_transactions(limit=limit)
         elif blockchain_lower in ("eth", "ethereum"):
             return await self.get_ethereum_transactions(limit=limit)
+        elif blockchain_lower in ("xno", "nano"):
+            return await self.get_nano_transactions(limit=limit)
         else:
-            logger.warning(f"Unknown blockchain: {blockchain}. Supported: btc, eth")
+            logger.warning(f"Unknown blockchain: {blockchain}. Supported: btc, eth, xno")
             return []
 
     async def analyze_whale_activity(
@@ -736,6 +785,7 @@ class WhaleTracker:
         network_map = {
             "Bitcoin": "BTC",
             "Ethereum": "ETH",
+            "Nano": "XNO",
         }
 
         for network_name, network_key in network_map.items():
